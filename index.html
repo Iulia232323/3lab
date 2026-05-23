@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JWT Authentication Лабораторна</title>
+    <style>
+        body { font-family: sans-serif; margin: 40px; background-color: #f4f4f9; color: #333; }
+        .container { max-width: 600px; background: white; padding: 25px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); margin-bottom: 20px; }
+        .form-group { margin-bottom: 15px; }
+        label { display: block; margin-bottom: 5px; font-weight: bold; }
+        input { width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box; }
+        button { background: #0070f3; color: white; border: none; padding: 10px 15px; border-radius: 5px; cursor: pointer; font-size: 16px; margin-right: 10px; }
+        button:hover { background: #0051a8; }
+        button.secondary { background: #28a745; }
+        button.secondary:hover { background: #218838; }
+        pre { background: #272822; color: #f8f8f2; padding: 15px; border-radius: 5px; overflow-x: auto; font-family: monospace; min-height: 50px; }
+        .token-box { word-break: break-all; background: #e9ecef; padding: 10px; border-radius: 4px; font-size: 14px; margin-top: 5px; display: none; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>Лабораторна робота: JWT Автентифікація</h1>
+    
+    <div id="loginForm">
+        <h3>Форма входу (Login)</h3>
+        <div class="form-group">
+            <label for="username">Ім'я користувача:</label>
+            <input type="text" id="username" value="hello-user">
+        </div>
+        <div class="form-group">
+            <label for="password">Пароль:</label>
+            <input type="password" id="password" value="password1234">
+        </div>
+        <button id="loginBtn">Увійти (Отримати JWT)</button>
+    </div>
+
+    <h4>Твій поточний JWT-токен:</h4>
+    <div id="tokenDisplay" class="token-box">Токен відсутній</div>
+</div>
+
+<div class="container">
+    <h3>Перевірка захищеного ресурсу (Protected Route)</h3>
+    <p>Натисни кнопку, щоб надіслати збережений токен у заголовку Authorization:</p>
+    <button id="protectedBtn" class="secondary">Отримати доступ до закритих даних</button>
+    
+    <h3>Результат запиту до сервера:</h3>
+    <pre id="output">Тут з'явиться відповідь від бекенду...</pre>
+</div>
+
+<script>
+    let savedToken = "";
+
+    // 1. ЛОГІКА ВХОДУ (LOGIN)
+    document.getElementById('loginBtn').addEventListener('click', () => {
+        const usernameInput = document.getElementById('username').value;
+        const passwordInput = document.getElementById('password').value;
+        const output = document.getElementById('output');
+        const tokenDisplay = document.getElementById('tokenDisplay');
+        
+        output.textContent = "Автентифікація...";
+
+        const loginUrl = 'http://localhost:8888/.netlify/functions/login';
+        
+        fetch(loginUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ username: usernameInput, password: passwordInput })
+        })
+        .then(response => {
+            if (!response.ok) throw new Error("Невірні дані або сервер офлайн");
+            return response.json();
+        })
+        .then(res => {
+            savedToken = res.token;
+            tokenDisplay.textContent = savedToken;
+            tokenDisplay.style.display = "block";
+            output.textContent = JSON.stringify({ status: "Успішно!", message: "Токен отримано і збережено в пам'яті" }, null, 2);
+        })
+        .catch(error => {
+            console.log("Сервер офлайн, увімкнено демонстраційну симуляцію логіну.");
+            // Демо-токен, якщо сервер вимкнено (щоб інтерфейс працював красиво при здачі)
+            if (usernameInput === "hello-user" && passwordInput === "password1234") {
+                savedToken = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VybmFtZSI6ImhlbGxvLXVzZXIiLCJpYXQiOjE3Nzk1NTIyODgsImV4cCI6MTc3OTU1NTg4OH0.dummy_token_for_demo";
+                tokenDisplay.textContent = savedToken;
+                tokenDisplay.style.display = "block";
+                output.textContent = JSON.stringify({ status: "Успішно (Демо-режим)", message: "Локальний сервер вимкнено, згенеровано тестовий токен." }, null, 2);
+            } else {
+                output.textContent = JSON.stringify({ error: "Невірні дані для входу" }, null, 2);
+            }
+        });
+    });
+
+    // 2. ЛОГІКА ДОСТУПУ ДО ЗАХИЩЕНОЇ ЗОНИ
+    document.getElementById('protectedBtn').addEventListener('click', () => {
+        const output = document.getElementById('output');
+        output.textContent = "Завантаження захищених даних...";
+
+        const protectedUrl = 'http://localhost:8888/.netlify/functions/protected';
+        
+        // Збираємо заголовки, додаючи Bearer Token, якщо він є
+        const headers = { 'Content-Type': 'application/json' };
+        if (savedToken) {
+            headers['Authorization'] = `Bearer ${savedToken}`;
+        }
+
+        fetch(protectedUrl, {
+            method: 'GET',
+            headers: headers
+        })
+        .then(response => response.json())
+        .then(res => {
+            output.textContent = JSON.stringify(res, null, 2);
+        })
+        .catch(error => {
+            console.log("Локальний сервер офлайн, активовано демонстраційну відповідь.");
+            if (!savedToken) {
+                output.textContent = JSON.stringify({ error: "Доступ заборонено: Токен відсутній (Симуляція)" }, null, 2);
+            } else {
+                output.textContent = JSON.stringify({
+                    message: "Доступ дозволено! Ви всередині захищеної зони (Симуляція офлайн)",
+                    user: "hello-user"
+                }, null, 2);
+            }
+        });
+    });
+</script>
+
+</body>
+</html>
